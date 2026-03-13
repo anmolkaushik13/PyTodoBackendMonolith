@@ -1,0 +1,57 @@
+trigger: none
+
+pool: Default
+
+name: Python Backend Application
+
+stages:
+- stage: LintPython
+  displayName: Lint Python
+  jobs:
+    - job: lint
+      continueOnError: true
+      steps:
+        - task: PowerShell@2
+          displayName: Lint Python Tool
+          inputs:
+            targetType: 'inline'
+            script: 'ruff check'
+
+- stage: Publishstage
+  displayName: Publish Artifacts
+  jobs:
+    - job: Publishartifact
+      displayName: Publish Job
+      steps:
+        - task: PublishPipelineArtifact@1
+          inputs:
+            targetPath: '$(System.DefaultWorkingDirectory)/app.py'
+            artifact: 'todoapi_artifact'
+            publishLocation: 'pipeline'
+
+- stage: Deploystage
+  displayName: Deploy to Python vm
+  dependsOn: Publishstage
+  jobs:
+    - deployment: pythondeploy
+      displayName: Deploy python app
+      environment:
+        name: python-vm
+        resourceName: application-vm
+        resourceType: virtualMachine
+      strategy:
+        runOnce:
+          deploy:
+            steps:
+              - task: DownloadPipelineArtifact@2
+                inputs:
+                  buildType: 'current'
+                  artifactName: 'todoapi_artifact'
+                  targetPath: '$(Pipeline.Workspace)'
+
+              - task: Bash@3
+                inputs:
+                  targetType: 'inline'
+                  script: |
+                    sudo cp $(Pipeline.Workspace)/app.py /home/azureuser/todoapi/app.py
+                    sudo systemctl restart uvicorn
